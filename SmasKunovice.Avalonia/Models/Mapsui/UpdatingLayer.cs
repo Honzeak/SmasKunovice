@@ -44,9 +44,6 @@ public abstract class UpdatingLayer<TFeature> : BaseLayer, IAsyncDataFetcher, IL
             while (!_cts.IsCancellationRequested)
             {
                 await _timer.WaitForNextTickAsync(_cts.Token);
-
-                // Wait for semaphore outside the critical try/finally to prevent invalid releases
-                await _updateSemaphore.WaitAsync(_cts.Token);
                 try
                 {
                     await UpdateDataAsync(false);
@@ -57,10 +54,6 @@ public abstract class UpdatingLayer<TFeature> : BaseLayer, IAsyncDataFetcher, IL
                     Dispose();
                     await _cts.CancelAsync();
                     await ErrorDialogService.ShowErrorDialogAsync("Error updating layer", exception);
-                }
-                finally
-                {
-                    _updateSemaphore.Release();
                 }
             }
         }
@@ -74,25 +67,13 @@ public abstract class UpdatingLayer<TFeature> : BaseLayer, IAsyncDataFetcher, IL
     {
         try
         {
-            await _updateSemaphore.WaitAsync(_cts.Token);
-            try
-            {
-                await UpdateDataAsync(true);
-            }
-            catch (Exception exception)
-            {
-                LogExtensions.LogError(exception, "Error updating layer");
-                Dispose();
-                await _cts.CancelAsync();
-                await ErrorDialogService.ShowErrorDialogAsync("Error updating layer", exception);
-            }
-            finally
-            {
-                _updateSemaphore.Release();
-            }
+            await UpdateDataAsync(true);
         }
-        catch (OperationCanceledException)
+        catch (Exception exception)
         {
+            LogExtensions.LogError(exception, "Error updating layer");
+            Dispose();
+            await ErrorDialogService.ShowErrorDialogAsync("Error updating layer", exception);
         }
     }
 
@@ -131,20 +112,38 @@ public abstract class UpdatingLayer<TFeature> : BaseLayer, IAsyncDataFetcher, IL
     {
         if (_fetchInfo is null) return;
 
-        if (fetchUpdates)
+        try
         {
-            var updateFeatures = (await _dataSource.GetFeaturesAsync(_fetchInfo)).Cast<PointFeature>().ToList();
-            foreach (var pointFeature in updateFeatures)
+            await _updateSemaphore.WaitAsync(_cts.Token);
+            try
             {
-                PointFeatures[pointFeature.GetScoutDataId()] = pointFeature;
+                if (fetchUpdates)
+                {
+                    var updateFeatures = (await _dataSource.GetFeaturesAsync(_fetchInfo)).Cast<PointFeature>().ToList();
+                    foreach (var pointFeature in updateFeatures)
+                    {
+                        PointFeatures[pointFeature.GetScoutDataId()] = pointFeature;
+                    }
+
+                    ProcessFeatures(updateFeatures, false);
+                }
+                else
+                    ProcessFeatures(PointFeatures.Values, true);
+
+                OnDataChanged(new DataChangedEventArgs(Name));
             }
-
-            ProcessFeatures(updateFeatures, false);
+            catch (Exception e)
+            {
+                Console.WriteLine(e);
+            }
+            finally
+            {
+                _updateSemaphore.Release();
+            }
         }
-        else
-            ProcessFeatures(PointFeatures.Values, true);
-
-        OnDataChanged(new DataChangedEventArgs(Name));
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private IEnumerable<IFeature> GetNewFeatures(List<IFeature> features)

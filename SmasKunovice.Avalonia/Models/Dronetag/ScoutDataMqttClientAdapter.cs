@@ -38,8 +38,9 @@ public class ScoutDataMqttClientAdapter : IDronetagClient
         _adapterOptions = options.Value;
         if (_adapterOptions.LogReceivedMessages)
         {
-            Directory.CreateDirectory("ScoutMessages");
-            _messagesLogPath = Path.Combine("ScoutMessages", $"log-{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.log");
+            var messagesLogPathBase = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmasKunovice", "Logs", "ScoutMessages");
+            Directory.CreateDirectory(messagesLogPathBase);
+            _messagesLogPath = Path.Combine(messagesLogPathBase, $"log-{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.log");
             _loggingTask = Task.Run(ProcessLogQueue);
         }
 

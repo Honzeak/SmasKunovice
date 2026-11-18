@@ -226,8 +226,9 @@ public class ConflictDetectionService(DynamicScoutDataProvider scoutDataProvider
 
     private static bool IsFeatureDistanceIncreasing(PointFeature pointA, PointFeature pointB)
     {
+        const float distanceBuffer = 1; // meters
         if (pointA[FeatureAttributes.PreviousPosition] is MPoint pointAPrev && pointB[FeatureAttributes.PreviousPosition] is MPoint pointBPrev)
-            return CalculateDistance(pointAPrev, pointBPrev) < CalculateDistance(pointA.Point, pointB.Point);
+            return CalculateDistance(pointAPrev, pointBPrev) <= CalculateDistance(pointA.Point, pointB.Point) + distanceBuffer;
 
         LogExtensions.LogWarning("Unable to determine previous positions when resolving RPA conflicts");
         return false;

@@ -34,6 +34,10 @@ public static class FeatureExtensions
             {
                 displayId = aircraftRegistration;
             }
+            else if (feature.GetScoutData().IsVehicle() && feature.GetScoutData().Odid.SelfId?.Desc is { } descId)
+            {
+               displayId = descId; 
+            }
             else
             {
                 displayId = feature.GetScoutDataId();

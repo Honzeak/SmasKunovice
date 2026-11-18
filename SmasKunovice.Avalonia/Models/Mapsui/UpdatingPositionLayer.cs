@@ -12,7 +12,7 @@ using SmasKunovice.Avalonia.Models.ConflictResolution;
 
 namespace SmasKunovice.Avalonia.Models.Mapsui;
 
-public class UpdatingPositionLayer : UpdatingLayer<PointFeature>
+public class UpdatingPositionLayer : UpdatingLayer
 {
     private bool _disposed;
     private readonly IAircraftDatabase _aircraftDatabase;
@@ -21,12 +21,12 @@ public class UpdatingPositionLayer : UpdatingLayer<PointFeature>
     private const string StaleFeatureField = "stale";
     private IFeature? _currentSelectedFeature;
     private const int StaleThresholdSeconds = 5;
-    private const int InactiveThresholdSeconds = 60;
     private readonly Brush _normalLabelColor = new(Color.WhiteSmoke);
     private readonly Brush _warningLabelColor = new(new Color(255, 222, 40));
     private readonly Brush _alarmLabelColor = new(new Color(255, 0, 0));
     private readonly Map _map;
     private readonly IConflictDetectionService _conflictDetectionService;
+    private readonly Dictionary<string, PointFeature> _features  = new();
 
     public event EventHandler<IFeature?>? SelectedFeatureChanged;
 
@@ -97,7 +97,7 @@ public class UpdatingPositionLayer : UpdatingLayer<PointFeature>
         });
     }
 
-    protected override void ProcessFeatures(IEnumerable<PointFeature> updateFeatures, bool reprocessing)
+    protected override void ProcessFeatures(IEnumerable<PointFeature> updateFeatures)
     {
         var utcNow = DateTime.UtcNow;
         foreach (var updatedFeature in updateFeatures)
@@ -105,14 +105,40 @@ public class UpdatingPositionLayer : UpdatingLayer<PointFeature>
             ProcessFeatureUpdates(updatedFeature, utcNow);
         }
     }
+    
+    protected override void ReprocessFeatures()
+    {
+        var utcNow = DateTime.UtcNow;
+        foreach (var updatedFeature in _features.Values)
+        {
+            ProcessFeatureUpdates(updatedFeature, utcNow);
+        }
+    }
+
+    protected override IEnumerable<IFeature> GetInterfaceFeatures()
+    {
+        return _features.Values;
+    }
+
+    protected override bool RemoveFeatureInternal(string featureId)
+    {
+        _conflictDetectionService.RemoveFeature(featureId);
+        return _features.Remove(featureId, out _);
+    }
+
+    protected override void ClearCacheInternal()
+    {
+        _features.Clear();
+    }
 
     private void ProcessFeatureUpdates(PointFeature updatedFeature, DateTime utcNow)
     {
         var uasId = updatedFeature.GetScoutDataId();
-        if (Features.TryGetValue(uasId, out var existingFeature))
+        if (_features.TryGetValue(uasId, out var existingFeature))
         {
             if (IsFeatureInactive(existingFeature, utcNow))
             {
+                LogExtensions.LogDebug($"Removing inactive feature [{uasId}] from layer.", this);
                 RemoveFeature(uasId);
                 return;
             }
@@ -125,22 +151,17 @@ public class UpdatingPositionLayer : UpdatingLayer<PointFeature>
         }
         else
         {
-            Features[uasId] = updatedFeature;
+            _features[uasId] = updatedFeature;
+            LogExtensions.LogDebug($"Adding new feature with timestamp [{updatedFeature.GetScoutData().Odid.Location?.GetTimestamp()}] to layer.", this);
             var aircraftRecord = _aircraftDatabase.GetByIcao24(uasId);
             updatedFeature[FeatureAttributes.AircraftRegistration] = aircraftRecord?.Registration;
             UpdateLabel(updatedFeature);
         }
     }
 
-    protected override bool RemoveFeature(string featureId)
-    {
-        _conflictDetectionService.RemoveFeature(featureId);
-        return base.RemoveFeature(featureId);
-    }
-
     public void SetLabelConflictLevel(string uasId, ConflictLevel conflictLevel)
     {
-        if (!Features.TryGetValue(uasId, out var feature))
+        if (!_features.TryGetValue(uasId, out var feature))
             return;
 
         var labelStyle = GetOrCreateLabelStyle(feature);
@@ -174,11 +195,6 @@ public class UpdatingPositionLayer : UpdatingLayer<PointFeature>
 
         var isStale = utcNow - updateTimeStamp > TimeSpan.FromSeconds(StaleThresholdSeconds);
         feature[StaleFeatureField] = isStale;
-    }
-
-    protected override IEnumerable<IFeature> GetInterfaceFeatures()
-    {
-        return Features.Values;
     }
 
     private void UpdateLabel(PointFeature feature)

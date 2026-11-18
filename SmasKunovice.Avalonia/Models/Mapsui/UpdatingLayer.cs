@@ -16,17 +16,24 @@ namespace SmasKunovice.Avalonia.Models.Mapsui;
 /// A layer that updates feature locations immediately without animations.
 /// Based on AnimatedPointLayer but removes all animation functionality.
 /// </summary>
-public abstract class UpdatingLayer<TFeature> : BaseLayer, IAsyncDataFetcher, ILayerDataSource<IProvider>,
-    IModifyFeatureLayer
+public abstract class UpdatingLayer : BaseLayer, IAsyncDataFetcher, ILayerDataSource<IProvider>, IModifyFeatureLayer
 {
+    protected const int InactiveThresholdSeconds = 20;
     public event EventHandler<string>? FeatureRemoved;
     private readonly IProvider _dataSource;
     protected readonly IErrorDialogService ErrorDialogService;
     private FetchInfo? _fetchInfo;
     private bool _disposed;
-    private SemaphoreSlim _updateSemaphore = new(1, 1);
+    private readonly SemaphoreSlim _updateSemaphore = new(1, 1);
     private readonly CancellationTokenSource _cts = new();
     private readonly PeriodicTimer _timer = new(TimeSpan.FromSeconds(5));
+    public override MRect? Extent => _dataSource.GetExtent();
+
+    protected abstract void ProcessFeatures(IEnumerable<PointFeature> updateFeatures);
+    protected abstract void ReprocessFeatures();
+    protected abstract IEnumerable<IFeature> GetInterfaceFeatures();
+    protected abstract bool RemoveFeatureInternal(string featureId);
+    protected abstract void ClearCacheInternal();
 
     protected UpdatingLayer(IProvider dataSource, IErrorDialogService errorDialogService)
     {
@@ -77,13 +84,6 @@ public abstract class UpdatingLayer<TFeature> : BaseLayer, IAsyncDataFetcher, IL
         }
     }
 
-    protected Dictionary<string, TFeature> Features { get; } = new();
-    private Dictionary<string, PointFeature> PointFeatures { get; } = new();
-    public override MRect? Extent => _dataSource.GetExtent();
-
-    protected abstract void ProcessFeatures(IEnumerable<PointFeature> updateFeatures, bool reprocessing);
-    protected abstract IEnumerable<IFeature> GetInterfaceFeatures();
-
     /// <summary>
     /// Re-generates features on the layer. Used when feature re-processing is required.
     /// </summary>
@@ -103,7 +103,7 @@ public abstract class UpdatingLayer<TFeature> : BaseLayer, IAsyncDataFetcher, IL
 
     public void ClearCache()
     {
-        Features.Clear();
+        ClearCacheInternal();
     }
 
     public IProvider? DataSource => _dataSource;
@@ -119,16 +119,22 @@ public abstract class UpdatingLayer<TFeature> : BaseLayer, IAsyncDataFetcher, IL
             {
                 if (fetchUpdates)
                 {
-                    var updateFeatures = (await _dataSource.GetFeaturesAsync(_fetchInfo)).Cast<PointFeature>().ToList();
-                    foreach (var pointFeature in updateFeatures)
+                    var updateFeatures = (await _dataSource.GetFeaturesAsync(_fetchInfo)).ToList();
+                    var utcNow = DateTime.UtcNow;
+                    var activeFeatures = updateFeatures.Where(f =>
                     {
-                        PointFeatures[pointFeature.GetScoutDataId()] = pointFeature;
-                    }
-
-                    ProcessFeatures(updateFeatures, false);
+                        var featureTimestamp = f.GetScoutData().Odid.Location?.GetTimestamp();
+                        if (utcNow - featureTimestamp < TimeSpan.FromSeconds(InactiveThresholdSeconds))
+                            return true;
+                        
+                        LogExtensions.LogDebug($"Refusing to add new feature [{f.GetScoutDataId()}] with stale timestamp [{featureTimestamp}] to layer.");
+                        return false;
+                    });
+                    
+                    ProcessFeatures(activeFeatures.Cast<PointFeature>());
                 }
                 else
-                    ProcessFeatures(PointFeatures.Values, true);
+                    ReprocessFeatures();
 
                 OnDataChanged(new DataChangedEventArgs(Name));
             }
@@ -146,16 +152,6 @@ public abstract class UpdatingLayer<TFeature> : BaseLayer, IAsyncDataFetcher, IL
         }
     }
 
-    private IEnumerable<IFeature> GetNewFeatures(List<IFeature> features)
-    {
-        var newFeatures = features.Where(f =>
-        {
-            var featureId = f.GetScoutDataId();
-            return !Features.ContainsKey(featureId);
-        });
-        return newFeatures;
-    }
-
     /// <summary>
     /// Copies all fields from source feature to target feature.
     /// </summary>
@@ -163,15 +159,6 @@ public abstract class UpdatingLayer<TFeature> : BaseLayer, IAsyncDataFetcher, IL
     {
         foreach (var field in source.Fields)
             target[field] = source[field];
-    }
-
-    /// <summary>
-    /// Finds an existing feature by comparing the ID field.
-    /// </summary>
-    protected TFeature? FindExistingFeature(string id)
-    {
-        Features.TryGetValue(id, out var existingFeature);
-        return existingFeature;
     }
 
     public override IEnumerable<IFeature> GetFeatures(MRect? extent, double resolution)
@@ -193,9 +180,9 @@ public abstract class UpdatingLayer<TFeature> : BaseLayer, IAsyncDataFetcher, IL
         });
     }
 
-    protected virtual bool RemoveFeature(string featureId)
+    protected bool RemoveFeature(string featureId)
     {
-        var removed = Features.Remove(featureId);
+        var removed = RemoveFeatureInternal(featureId);
         if (!removed)
             return false;
 
@@ -204,20 +191,6 @@ public abstract class UpdatingLayer<TFeature> : BaseLayer, IAsyncDataFetcher, IL
         return true;
     }
 
-    // /// <summary>
-    // /// Adds a new feature to the layer.
-    // /// </summary>
-    // /// <param name="feature">The feature to add</param>
-    // public void AddFeature(PointFeature feature)
-    // {
-    //     _features.Add(feature);
-    //     DataHasChanged();
-    // }
-    //
-    // /// <summary>
-    // /// Gets the current number of features in the layer.
-    // /// </summary>
-    // public int FeatureCount => _features.Count;
     protected override void Dispose(bool disposing)
     {
         if (_disposed)
@@ -229,8 +202,7 @@ public abstract class UpdatingLayer<TFeature> : BaseLayer, IAsyncDataFetcher, IL
             if (_dataSource is IDynamic dynamic)
                 dynamic.DataChanged -= OnDataSourceDataChanged;
 
-            Features.Clear();
-            PointFeatures.Clear();
+            ClearCache();
             FeatureRemoved = null;
             _timer.Dispose();
             _cts.Dispose();

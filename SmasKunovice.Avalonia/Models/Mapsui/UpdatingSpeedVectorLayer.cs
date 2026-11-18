@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using Mapsui;
+using Mapsui.Fetcher;
 using Mapsui.Layers;
 using Mapsui.Nts;
 using Mapsui.Providers;
@@ -11,9 +11,20 @@ using SmasKunovice.Avalonia.Extensions;
 
 namespace SmasKunovice.Avalonia.Models.Mapsui;
 
-public class UpdatingSpeedVectorLayer : UpdatingLayer<GeometryFeature>
+public class UpdatingSpeedVectorLayer : UpdatingLayer
 {
+    public int SpeedVectorMinutes
+    {
+        get => _speedVectorMinutes;
+        set
+        {
+            _speedVectorMinutes = Math.Max(0, value);
+            OnDataChanged(new DataChangedEventArgs(Name));
+        }
+    }
+
     private int _speedVectorMinutes;
+    private readonly Dictionary<string, GeometryFeature> _features = new();
     private readonly VectorStyle _solidVectorStyle = new() 
     { 
         Line = new Pen
@@ -30,17 +41,7 @@ public class UpdatingSpeedVectorLayer : UpdatingLayer<GeometryFeature>
             positionLayer.FeatureRemoved += (sender, s) => RemoveFeature(s);
     }
 
-    public int SpeedVectorMinutes
-    {
-        get => _speedVectorMinutes;
-        set
-        {
-            _speedVectorMinutes = Math.Max(0, value);
-            UpdateDataAsync(false).GetAwaiter().GetResult();
-        }
-    }
-
-    protected override void ProcessFeatures(IEnumerable<PointFeature> updateFeatures, bool reprocessing)
+    protected override void ProcessFeatures(IEnumerable<PointFeature> updateFeatures)
     {
         foreach (var pointFeature in updateFeatures)
         {
@@ -52,15 +53,35 @@ public class UpdatingSpeedVectorLayer : UpdatingLayer<GeometryFeature>
             var speed = scoutData.Odid.Location?.SpeedHorizontal;
             if (heading is null || speed is null)
             {
-                LogExtensions.LogError("Horizontal speed and heading not found in feature. Cannot create speed vector.", this);
-                Features.Remove(featureId);
+                LogExtensions.LogWarning($"Horizontal speed [{speed.ToString() ?? "NULL"}] and heading [{heading.ToString() ?? "NULL"}] not found in feature [{featureId}]. Cannot create speed vector.", this);
+                _features.Remove(featureId, out _);
                 continue;
             }
             
-            Features[featureId] = CreateSpeedVectorFeature(coordAx, coordAy, heading.Value, speed.Value);
+            _features[featureId] = CreateSpeedVectorFeature(coordAx, coordAy, heading.Value, speed.Value);
         }
     }
 
+    protected override void ReprocessFeatures()
+    {
+        // This layer doesn't need to reprocess
+    }
+
+    protected override IEnumerable<IFeature> GetInterfaceFeatures()
+    {
+        return _features.Values;
+    }
+
+    protected override bool RemoveFeatureInternal(string featureId)
+    {
+        return _features.Remove(featureId, out _);
+    }
+
+    protected override void ClearCacheInternal()
+    {
+        _features.Clear();
+    }
+    
     private GeometryFeature CreateSpeedVectorFeature(double coordAx, double coordAy, int headingDegrees, float speedMps)
     {
         var (coordBx, coordBy) = CalculateVectorCoords(coordAx, coordAy, headingDegrees, speedMps);
@@ -127,10 +148,5 @@ public class UpdatingSpeedVectorLayer : UpdatingLayer<GeometryFeature>
         var coordBy = coordAy + deltaY;
 
         return (coordBx, coordBy);
-    }
-
-    protected override IEnumerable<IFeature> GetInterfaceFeatures()
-    {
-        return Features.Values;
     }
 }

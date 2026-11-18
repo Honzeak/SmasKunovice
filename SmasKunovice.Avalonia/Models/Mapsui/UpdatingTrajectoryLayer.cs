@@ -1,17 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using Mapsui;
+using Mapsui.Fetcher;
 using Mapsui.Layers;
 using Mapsui.Providers;
 using SmasKunovice.Avalonia.Extensions;
 
 namespace SmasKunovice.Avalonia.Models.Mapsui;
 
-public class UpdatingTrajectoryLayer : UpdatingLayer<LinkedList<PointFeature>>
+public class UpdatingTrajectoryLayer : UpdatingLayer
 {
-    // protected override Dictionary<string, LinkedList<PointFeature>> Features { get; } = new();
+    private readonly Dictionary<string, LinkedList<PointFeature>> _features = new();
     private const int QueueCapacity = 500;
 
     public int ObservableQueueSize
@@ -20,7 +20,7 @@ public class UpdatingTrajectoryLayer : UpdatingLayer<LinkedList<PointFeature>>
         set
         {
             _observableQueueSize = Math.Clamp(value, 0, QueueCapacity);
-            UpdateDataAsync(false).GetAwaiter().GetResult();
+            OnDataChanged(new DataChangedEventArgs(Name));
         }
     }
 
@@ -32,33 +32,45 @@ public class UpdatingTrajectoryLayer : UpdatingLayer<LinkedList<PointFeature>>
             positionLayer.FeatureRemoved += (sender, s) => RemoveFeature(s);
     }
 
-    protected override void ProcessFeatures(IEnumerable<PointFeature> updateFeatures, bool reprocessing)
+    protected override void ProcessFeatures(IEnumerable<PointFeature> updateFeatures)
     {
-        if (reprocessing) // We don't want to amend data when reprocessing, just change number of returned points on the interface
-            return;
-        
         foreach (var updateFeature in updateFeatures)
         {
             var featureId = updateFeature.GetScoutDataId();
-            var foundLog = FindExistingFeature(featureId);
-            if (foundLog is null)
+            
+            if (!_features.TryGetValue(featureId, out var existingFeature))
             {
                 var trajectoryLog = new LinkedList<PointFeature>();
                 trajectoryLog.AddFirst(updateFeature);
-                Features.Add(featureId, trajectoryLog);
+                _features[featureId] = trajectoryLog;
             }
             else
             {
                 // In return method, we skip the first point, so we need to track capacity + 1 points
-                if (foundLog.Count >= QueueCapacity + 1) 
-                    foundLog.RemoveLast();
-                foundLog.AddFirst(updateFeature);
+                if (existingFeature.Count >= QueueCapacity + 1) 
+                    existingFeature.RemoveLast();
+                existingFeature.AddFirst(updateFeature);
             }
         }
     }
 
+    protected override void ReprocessFeatures()
+    {
+        // This layer doesn't need to reprocess
+    }
+
     protected override IEnumerable<IFeature> GetInterfaceFeatures()
     {
-        return Features.Values.SelectMany(log => log.Skip(1).Take(_observableQueueSize)).ToList();
+        return _features.Values.SelectMany(log => log.Skip(1).Take(_observableQueueSize)).ToList();
+    }
+
+    protected override bool RemoveFeatureInternal(string featureId)
+    {
+        return _features.Remove(featureId, out _);
+    }
+
+    protected override void ClearCacheInternal()
+    {
+        _features.Clear();
     }
 }

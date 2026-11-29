@@ -1,7 +1,6 @@
 ﻿using Avalonia;
 using System;
 using Avalonia.Logging;
-using SmasKunovice.Avalonia.Views;
 using LogEventLevel = Serilog.Events.LogEventLevel;
 
 namespace SmasKunovice.Avalonia;

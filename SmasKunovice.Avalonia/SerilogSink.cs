@@ -8,11 +8,10 @@ namespace SmasKunovice.Avalonia;
 
 public class SerilogSink : ILogSink
 {
-    private const int RetainedFileCountLimit = 15;
+    private const int RetainedLogAgeDays = 15;
     private readonly Serilog.Core.Logger _logger;
 
-    public SerilogSink(Serilog.Events.LogEventLevel minLevel = Serilog.Events.LogEventLevel.Information,
-        string? logFilePath = null)
+    public SerilogSink(Serilog.Events.LogEventLevel minLevel = Serilog.Events.LogEventLevel.Information)
     {
         var logsDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -20,22 +19,22 @@ public class SerilogSink : ILogSink
 
         Directory.CreateDirectory(logsDirectory);
 
-        logFilePath ??= Path.Combine(logsDirectory, $"app-{DateTime.Now:yyyy-MM-dd}.log");
+        var logPath = Path.Combine(logsDirectory, "app-.log");
 
         // Configure and create Serilog logger
         _logger = new LoggerConfiguration()
             .MinimumLevel.Is(minLevel)
             .WriteTo.Console()
             .WriteTo.File(
-                path: logFilePath,
+                path: logPath,
                 rollingInterval: RollingInterval.Day,
                 outputTemplate:
                 "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} [{Level:u3}] [{Area}] {Message}{NewLine}{Exception}",
-                retainedFileCountLimit: RetainedFileCountLimit)
+                retainedFileTimeLimit: TimeSpan.FromDays(RetainedLogAgeDays))
             .CreateLogger();
 
         // Log the initialization of the logger
-        _logger.Information("Logging initialized. Logs will be written to: {LogFilePath}", logFilePath);
+        _logger.Information("Logging initialized. Logs will be written to: {LogFilePath}", logPath);
         var appVersion = Assembly.GetExecutingAssembly().GetName().Version;
         _logger.Information("SmasKunovice App, version: {0}", appVersion?.ToString(3) ?? "0.0.0");
     }

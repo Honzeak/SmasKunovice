@@ -97,7 +97,7 @@ public class UpdatingPositionLayer : UpdatingLayer
         });
     }
 
-    protected override void ProcessFeatures(IEnumerable<PointFeature> updateFeatures)
+    protected override void ProcessUpdateFeatures(IEnumerable<PointFeature> updateFeatures)
     {
         var utcNow = DateTime.UtcNow;
         foreach (var updatedFeature in updateFeatures)
@@ -106,12 +106,13 @@ public class UpdatingPositionLayer : UpdatingLayer
         }
     }
     
-    protected override void ReprocessFeatures()
+    protected override void ReprocessFeatures(out HashSet<string> featuresToRemove)
     {
         var utcNow = DateTime.UtcNow;
+        featuresToRemove = [];
         foreach (var updatedFeature in _features.Values)
         {
-            ProcessFeatureUpdates(updatedFeature, utcNow);
+            ProcessFeatureUpdates(updatedFeature, utcNow, featuresToRemove);
         }
     }
 
@@ -131,15 +132,15 @@ public class UpdatingPositionLayer : UpdatingLayer
         _features.Clear();
     }
 
-    private void ProcessFeatureUpdates(PointFeature updatedFeature, DateTime utcNow)
+    private void ProcessFeatureUpdates(PointFeature updatedFeature, DateTime utcNow, HashSet<string>? removedFeatures = null)
     {
         var uasId = updatedFeature.GetScoutDataId();
         if (_features.TryGetValue(uasId, out var existingFeature))
         {
             if (IsFeatureInactive(existingFeature, utcNow))
             {
-                LogExtensions.LogDebug($"Removing inactive feature [{uasId}] from layer.", this);
-                RemoveFeature(uasId);
+                LogExtensions.LogDebug($"Removing inactive feature [{uasId}] from PositionLayer.", this);
+                removedFeatures?.Add(uasId);
                 return;
             }
 

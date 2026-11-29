@@ -29,8 +29,8 @@ public abstract class UpdatingLayer : BaseLayer, IAsyncDataFetcher, ILayerDataSo
     private readonly PeriodicTimer _timer = new(TimeSpan.FromSeconds(5));
     public override MRect? Extent => _dataSource.GetExtent();
 
-    protected abstract void ProcessFeatures(IEnumerable<PointFeature> updateFeatures);
-    protected abstract void ReprocessFeatures();
+    protected abstract void ProcessUpdateFeatures(IEnumerable<PointFeature> updateFeatures);
+    protected abstract void ReprocessFeatures(out HashSet<string> featuresToRemove);
     protected abstract IEnumerable<IFeature> GetInterfaceFeatures();
     protected abstract bool RemoveFeatureInternal(string featureId);
     protected abstract void ClearCacheInternal();
@@ -108,9 +108,10 @@ public abstract class UpdatingLayer : BaseLayer, IAsyncDataFetcher, ILayerDataSo
 
     public IProvider? DataSource => _dataSource;
 
-    protected async Task UpdateDataAsync(bool fetchUpdates)
+    private async Task UpdateDataAsync(bool fetchUpdates)
     {
         if (_fetchInfo is null) return;
+        HashSet<string> featuresToRemove = [];
 
         try
         {
@@ -126,39 +127,32 @@ public abstract class UpdatingLayer : BaseLayer, IAsyncDataFetcher, ILayerDataSo
                         var featureTimestamp = f.GetScoutData().Odid.Location?.GetTimestamp();
                         if (utcNow - featureTimestamp < TimeSpan.FromSeconds(InactiveThresholdSeconds))
                             return true;
-                        
+
                         LogExtensions.LogDebug($"Refusing to add new feature [{f.GetScoutDataId()}] with stale timestamp [{featureTimestamp}] to layer.");
                         return false;
                     });
-                    
-                    ProcessFeatures(activeFeatures.Cast<PointFeature>());
+
+                    ProcessUpdateFeatures(activeFeatures.Cast<PointFeature>());
                 }
                 else
-                    ReprocessFeatures();
+                    ReprocessFeatures(out featuresToRemove);
 
-                OnDataChanged(new DataChangedEventArgs(Name));
             }
             catch (Exception e)
             {
-                Console.WriteLine(e);
+                LogExtensions.LogError(e, "Failed to update layer", this);
             }
             finally
             {
                 _updateSemaphore.Release();
             }
+
+            await Task.WhenAll(featuresToRemove.Select(id => RemoveFeature(id)));
+            OnDataChanged(new DataChangedEventArgs(Name));
         }
         catch (OperationCanceledException)
         {
         }
-    }
-
-    /// <summary>
-    /// Copies all fields from source feature to target feature.
-    /// </summary>
-    protected static void CopyFeatureFields(IFeature source, IFeature target)
-    {
-        foreach (var field in source.Fields)
-            target[field] = source[field];
     }
 
     public override IEnumerable<IFeature> GetFeatures(MRect? extent, double resolution)
@@ -180,16 +174,39 @@ public abstract class UpdatingLayer : BaseLayer, IAsyncDataFetcher, ILayerDataSo
         });
     }
 
-    protected bool RemoveFeature(string featureId)
-    {
-        var removed = RemoveFeatureInternal(featureId);
-        if (!removed)
-            return false;
+protected async Task<bool> RemoveFeature(string featureId, CancellationToken cancellationToken = default)
+{
+    using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, cancellationToken);
 
-        FeatureRemoved?.Invoke(this, featureId);
-        OnDataChanged(new DataChangedEventArgs(Name));
-        return true;
+    bool removed;
+    try
+    {
+        await _updateSemaphore.WaitAsync(linkedCts.Token).ConfigureAwait(false);
     }
+    catch (OperationCanceledException)
+    {
+        return false;
+    }
+
+    try
+    {
+        removed = RemoveFeatureInternal(featureId);
+    }
+    finally
+    {
+        _updateSemaphore.Release();
+    }
+
+    if (!removed)
+    {
+        LogExtensions.LogWarning($"Tried to remove non-existent feature - ID [{featureId}] from layer [{Name}].");
+        return false;
+    }
+
+    FeatureRemoved?.Invoke(this, featureId);
+    OnDataChanged(new DataChangedEventArgs(Name));
+    return true;
+}
 
     protected override void Dispose(bool disposing)
     {

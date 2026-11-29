@@ -126,7 +126,6 @@ public partial class MainViewViewModel : ViewModelBase, IDisposable
             _positionLayer = layerFactory.CreatePlanesPointLayer(_aircraftDatabase, _svgStyleProvider, map);
             SetFeatureSelectedEvent();
             SetConflictChangedEvents();
-            TrajectoryPointsCount = layerFactory.CreateTrajectoryLayer(_positionLayer).ObservableQueueSize;
             AddLayers(map, layerFactory.CreateTrajectoryLayer(_positionLayer), layerFactory.CreateSpeedVectorLayer(_positionLayer), _positionLayer);
         }
         catch (Exception e)

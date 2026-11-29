@@ -29,10 +29,10 @@ public class UpdatingTrajectoryLayer : UpdatingLayer
     public UpdatingTrajectoryLayer(IProvider dataSource, IErrorDialogService errorDialogService, UpdatingPositionLayer? positionLayer = null) : base(dataSource, errorDialogService)
     {
         if (positionLayer is not null)
-            positionLayer.FeatureRemoved += (sender, s) => RemoveFeature(s);
+            positionLayer.FeatureRemoved += async (sender, s) => await RemoveFeature(s);
     }
 
-    protected override void ProcessFeatures(IEnumerable<PointFeature> updateFeatures)
+    protected override void ProcessUpdateFeatures(IEnumerable<PointFeature> updateFeatures)
     {
         foreach (var updateFeature in updateFeatures)
         {
@@ -54,9 +54,10 @@ public class UpdatingTrajectoryLayer : UpdatingLayer
         }
     }
 
-    protected override void ReprocessFeatures()
+    protected override void ReprocessFeatures(out HashSet<string> featuresToRemove)
     {
         // This layer doesn't need to reprocess
+        featuresToRemove = [];
     }
 
     protected override IEnumerable<IFeature> GetInterfaceFeatures()

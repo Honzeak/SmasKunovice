@@ -1,84 +1,114 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
+using System.IO;
+using Avalonia.Media.Imaging;
 using Mapsui.Styles;
+using SmasKunovice.Avalonia.Models.Config;
 using SmasKunovice.Avalonia.Models.Dronetag;
 using MapsuiColor = Mapsui.Styles.Color;
 using SystemColor = System.Drawing.Color;
 
 namespace SmasKunovice.Avalonia.Models.Mapsui;
 
-public class TargetStyleBuilder(SvgStyleProvider svgStyleProvider)
+public class TargetStyleBuilder
 {
-    private const string SvgSymbolFileName = "hexagon-full.svg";
-    private readonly int _hexagonIdDefault = svgStyleProvider.RegisterSvg(SvgSymbolFileName, SystemColor.Blue, SystemColor.Blue);
-    private readonly int _hexagonIdSelected = svgStyleProvider.RegisterSvg(SvgSymbolFileName, SystemColor.Yellow, SystemColor.Yellow);
-    private readonly int _hexagonIdStale = svgStyleProvider.RegisterSvg(SvgSymbolFileName, SystemColor.WhiteSmoke, SystemColor.WhiteSmoke);
-    // private readonly int _hexagonIdBelowLimit = svgStyleProvider.RegisterSvg(SvgSymbolFileName, SystemColor.MediumVioletRed, SystemColor.MediumVioletRed);
-    
-    private SymbolStyle _symbolStyle = new();
+    private static string SvgSymbolPath = $"file://{AssetProvider.GetFullAssetPath("Svg\\hexagon-full.svg")}";
+
+    private static readonly MapsuiColor SelectedColor = MapsuiColor.Yellow;
+    private static readonly MapsuiColor StaleColor = MapsuiColor.WhiteSmoke;
+    private static readonly MapsuiColor DefaultColor = MapsuiColor.Green;
+    private static readonly MapsuiColor DefaultDroneColor = MapsuiColor.Blue;
+
+    private IStyle? _style;
     private ScoutData? _scoutData;
-    private readonly Brush _defaultBrush = new (MapsuiColor.Green);
-    private readonly Brush _selectedBrush = new (MapsuiColor.Yellow);
-    private readonly Brush _staleBrush = new (MapsuiColor.WhiteSmoke);
+    private readonly Brush _defaultBrush = new(DefaultColor);
+    private readonly Brush _selectedBrush = new(SelectedColor);
+    private readonly Brush _staleBrush = new(StaleColor);
+    
+    [MemberNotNull(nameof(_style))]
+    private void CheckInit()
+    {
+        if(_style is null) throw new InvalidOperationException($"{nameof(Initialize)} must be called before using the builder.");
+    }
 
     public TargetStyleBuilder Initialize(ScoutData scoutData)
     {
         _scoutData = scoutData;
-        _symbolStyle = new SymbolStyle
-        {
-            SymbolScale = 0.25f,
-            Fill = _defaultBrush
-        };
-        
-        ConfigureSymbolType();
-        return this;
-    }
-    
-    private void ConfigureSymbolType()
-    {
+
         if (_scoutData!.IsDrone())
         {
-            _symbolStyle.SymbolType = SymbolType.Image;
-            _symbolStyle.BitmapId = _hexagonIdDefault;
-            _symbolStyle.SymbolScale = 0.015f;
+            _style = new ImageStyle
+            {
+                Image = new Image
+                {
+                    Source = SvgSymbolPath,
+                    SvgFillColor = DefaultDroneColor
+                },
+                SymbolScale = 0.015f
+            };
         }
         else if (_scoutData.IsVehicle())
-            _symbolStyle.SymbolType = SymbolType.Ellipse;
+            _style = new SymbolStyle
+            {
+                SymbolType = SymbolType.Ellipse,
+                SymbolScale = 0.25f,
+                Fill = _defaultBrush
+            };
         else
-            _symbolStyle.SymbolType = SymbolType.Rectangle;
+            _style = new SymbolStyle
+            {
+                SymbolType = SymbolType.Rectangle,
+                SymbolScale = 0.25f,
+                Fill = _defaultBrush
+            };
+
+        return this;
     }
 
-    public SymbolStyle Build()
+    public IStyle Build()
     {
         CheckInit();
+        var returnStyle = _style;
         _scoutData = null;
-        return _symbolStyle;
+        _style = null;
+        return returnStyle;
     }
 
-    private void CheckInit()
-    {
-        if (_scoutData is null)
-            throw new InvalidOperationException("Initialize() must be called before using the builder.");
-    }
 
     public TargetStyleBuilder WithSelected()
     {
         CheckInit();
-        _symbolStyle.SymbolScale = _scoutData!.IsDrone() ? 0.025f : 0.4f;
-        if (_scoutData.IsDrone())
-            _symbolStyle.BitmapId = _hexagonIdSelected;
-        else 
-            _symbolStyle.Fill = _selectedBrush;
+        switch (_style)
+        {
+            case SymbolStyle symbolStyle:
+                symbolStyle.SymbolScale = 0.4f;
+                symbolStyle.Fill = _selectedBrush;
+                break;
+            case ImageStyle imageStyle:
+                imageStyle.SymbolScale = 0.025f;
+                imageStyle.Image.SvgFillColor = SelectedColor;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException();
+        }
         
         return this;
     }
-    
+
     public TargetStyleBuilder WithStale()
     {
         CheckInit();
-        if (_scoutData!.IsDrone())
-            _symbolStyle.BitmapId = _hexagonIdStale;
-        else 
-            _symbolStyle.Fill = _staleBrush;
+        switch (_style)
+        {
+            case SymbolStyle symbolStyle:
+                symbolStyle.Fill = _staleBrush;
+                break;
+            case ImageStyle imageStyle:
+                imageStyle.Image.SvgFillColor = StaleColor;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException();
+        }
 
         return this;
     }

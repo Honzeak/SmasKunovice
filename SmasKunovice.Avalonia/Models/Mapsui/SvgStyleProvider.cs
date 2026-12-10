@@ -9,9 +9,10 @@ using Svg.Skia;
 
 namespace SmasKunovice.Avalonia.Models.Mapsui;
 
+[Obsolete("for Mapsui v4")]
 public class SvgStyleProvider
 {
-    private readonly string _basePath;
+/*    private readonly string _basePath;
 
     public SvgStyleProvider(string basePath)
     {
@@ -67,5 +68,5 @@ public class SvgStyleProvider
         }
 
         return result;
-    }
+    }*/
 }

@@ -22,35 +22,35 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Avalonia" Version="11.3.0"/>
-        <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.3.0"/>
-        <PackageReference Include="Avalonia.Desktop" Version="11.3.0"/>
-        <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.0"/>
-        <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.0"/>
+        <PackageReference Include="Avalonia" Version="11.3.23" />
+        <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.3.13" />
+        <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+        <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+        <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
         <!--Condition below is needed to remove Avalonia.Diagnostics package from build output in Release configuration.-->
-        <PackageReference Include="Avalonia.Diagnostics" Version="11.3.0">
+        <PackageReference Include="Avalonia.Diagnostics" Version="11.3.23">
             <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
             <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
         </PackageReference>
-        <PackageReference Include="BruTile.MbTiles" Version="5.0.6"/>
+        <PackageReference Include="BruTile.MbTiles" Version="6.0.0" />
         <PackageReference Include="CommunityToolkit.HighPerformance" Version="8.4.2" />
-        <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.1"/>
-        <PackageReference Include="Mapsui.ArcGIS" Version="4.1.9"/>
-        <PackageReference Include="Mapsui.Avalonia" Version="4.1.9"/>
-        <PackageReference Include="Mapsui.Extensions" Version="4.1.9"/>
-        <PackageReference Include="Microsoft.Extensions.Configuration" Version="9.0.5"/>
-        <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="9.0.5"/>
-        <PackageReference Include="Microsoft.Extensions.Configuration.FileExtensions" Version="9.0.5"/>
-        <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="9.0.5"/>
-        <PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" Version="9.0.5"/>
-        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="9.0.5"/>
-        <PackageReference Include="Microsoft.Extensions.Options" Version="9.0.5"/>
-        <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="9.0.5"/>
-        <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" Version="9.0.5"/>
-        <PackageReference Include="MQTTnet" Version="5.0.1.1416"/>
+        <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+        <PackageReference Include="Mapsui.ArcGIS" Version="5.2.0"/>
+        <PackageReference Include="Mapsui.Avalonia" Version="5.2.0"/>
+        <PackageReference Include="Mapsui.Extensions" Version="5.2.0"/>
+        <PackageReference Include="Microsoft.Extensions.Configuration" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.Configuration.FileExtensions" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.Options" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" Version="11.0.1" />
+        <PackageReference Include="MQTTnet" Version="5.2.0.1603" />
         <PackageReference Include="ProjNET4GeoAPI" Version="1.4.1"/>
-        <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0"/>
-        <PackageReference Include="Serilog.Sinks.File" Version="7.0.0"/>
+        <PackageReference Include="Serilog.Sinks.Console" Version="6.1.2" />
+        <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
     </ItemGroup>
 
     <ItemGroup>

@@ -22,7 +22,7 @@ public class MapLayerFactoryTests
             .Single();
         var featureMock = new Mock<IFeature>();
         Assert.That(layer.Style, Is.Not.Null.And.TypeOf<ThemeStyle>());
-        var actualStyle = ((ThemeStyle)layer.Style).GetStyle(featureMock.Object) as VectorStyle ??
+        var actualStyle = ((ThemeStyle)layer.Style).GetStyle(featureMock.Object, new Viewport()) as VectorStyle ??
                           throw new Exception("Style is not a VectorStyle");
         Assert.That(actualStyle.Fill?.Color, Is.EqualTo(Color.Yellow));
     }

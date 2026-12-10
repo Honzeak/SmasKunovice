@@ -14,7 +14,7 @@ namespace SmasKunovice.Avalonia.Models.Mapsui;
 
 public sealed class DynamicScoutDataProvider : MemoryProvider, IDynamic, IDisposable
 {
-    public event DataChangedEventHandler? DataChanged;
+    public event EventHandler? DataChanged;
     private readonly IDronetagClient _client;
     private List<ScoutData> _latestMessageData = [];
     private bool _isConnected;
@@ -54,7 +54,7 @@ public sealed class DynamicScoutDataProvider : MemoryProvider, IDynamic, IDispos
 
     public void DataHasChanged()
     {
-        DataChanged?.Invoke(this, new DataChangedEventArgs());
+        DataChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public async Task<IEnumerable<IFeature>> GetFeaturesAsync()

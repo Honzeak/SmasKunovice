@@ -16,7 +16,7 @@ namespace SmasKunovice.Avalonia.Models.Mapsui;
 /// A layer that updates feature locations immediately without animations.
 /// Based on AnimatedPointLayer but removes all animation functionality.
 /// </summary>
-public abstract class UpdatingLayer : BaseLayer, IAsyncDataFetcher, ILayerDataSource<IProvider>, IModifyFeatureLayer
+public abstract class UpdatingLayer : BaseLayer, IAsyncDataFetcher, ILayerDataSource<IProvider>
 {
     protected const int InactiveThresholdSeconds = 20;
     public event EventHandler<string>? FeatureRemoved;
@@ -104,6 +104,11 @@ public abstract class UpdatingLayer : BaseLayer, IAsyncDataFetcher, ILayerDataSo
     public void ClearCache()
     {
         ClearCacheInternal();
+    }
+
+    public void RefreshData(FetchInfo fetchInfo, Action<Func<Task>> enqueueFetch)
+    {
+        RefreshData(fetchInfo);
     }
 
     public IProvider? DataSource => _dataSource;

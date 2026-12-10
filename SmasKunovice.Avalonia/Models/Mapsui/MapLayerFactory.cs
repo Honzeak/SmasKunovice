@@ -85,48 +85,19 @@ public class MapLayerFactory(IProvider dynamicScoutDataProvider, IErrorDialogSer
         };
     }
 
-    public UpdatingPositionLayer CreatePlanesPointLayer(AircraftDatabase aircraftDb, SvgStyleProvider svgStyleProvider, Map map)
+    public UpdatingPositionLayer CreatePlanesPointLayer(AircraftDatabase aircraftDb, Map map)
     {
-        var targetStyleBuilder = new TargetStyleBuilder(svgStyleProvider);
-        return new UpdatingPositionLayer(dynamicScoutDataProvider, aircraftDb, targetStyleBuilder, map, errorDialogService, conflictDetectionService)
-        {
-            Name = "Position layer",
-        };
+        return new UpdatingPositionLayer(dynamicScoutDataProvider, aircraftDb, map, errorDialogService, conflictDetectionService);
     }
 
     public UpdatingTrajectoryLayer CreateTrajectoryLayer(UpdatingPositionLayer positionLayer)
     {
-        var style = new SymbolStyle
-        {
-            Fill = new Brush(Color.FromString("#c3fc05")),
-            Outline = new Pen(Color.Black, 2),
-            SymbolScale = 0.15f,
-            SymbolType = SymbolType.Ellipse
-        };
-
-        return new UpdatingTrajectoryLayer(dynamicScoutDataProvider, errorDialogService, positionLayer)
-        {
-            Name = "Trajectory layer",
-            Style = style
-        };
+        return new UpdatingTrajectoryLayer(dynamicScoutDataProvider, errorDialogService, positionLayer);
     }
 
     public UpdatingSpeedVectorLayer CreateSpeedVectorLayer(UpdatingPositionLayer positionLayer)
     {
-        var style = new VectorStyle
-        {
-            Line = new Pen
-            {
-                Color = Color.FromString("#c3fc05"),
-                Width = 2
-            }
-        };
-
-        return new UpdatingSpeedVectorLayer(dynamicScoutDataProvider, errorDialogService, positionLayer)
-        {
-            Name = "Speed vector layer",
-            Style = style
-        };
+        return new UpdatingSpeedVectorLayer(dynamicScoutDataProvider, errorDialogService, positionLayer);
     }
 
     public IEnumerable<ILayer> CreateAirportElementsLayers(GeoJsonLayerStyleProvider layerStyleProvider, out IReadOnlyList<string> procedureLayerNames)

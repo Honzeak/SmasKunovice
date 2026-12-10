@@ -15,10 +15,10 @@ namespace SmasKunovice.Avalonia.Models.Mapsui;
 public class UpdatingPositionLayer : UpdatingLayer
 {
     private bool _disposed;
-    private readonly IAircraftDatabase _aircraftDatabase;
-    private readonly TargetStyleBuilder _targetStyleBuilder;
     private const string SelectedFeatureField = "selected";
     private const string StaleFeatureField = "stale";
+    private readonly IAircraftDatabase _aircraftDatabase;
+    private readonly TargetStyleBuilder _targetStyleBuilder = new();
     private IFeature? _currentSelectedFeature;
     private const int StaleThresholdSeconds = 5;
     private readonly Brush _normalLabelColor = new(Color.WhiteSmoke);
@@ -32,19 +32,17 @@ public class UpdatingPositionLayer : UpdatingLayer
 
     public UpdatingPositionLayer(IProvider dataSource,
         IAircraftDatabase aircraftDatabase,
-        TargetStyleBuilder targetStyleBuilder,
         Map map, IErrorDialogService errorDialogService, IConflictDetectionService conflictDetectionService) : base(dataSource, errorDialogService)
     {
+        Name = "PositionLayer";
         _aircraftDatabase = aircraftDatabase;
-        _targetStyleBuilder = targetStyleBuilder;
         _map = map;
         _map.Info += OnMapOnInfo;
         _conflictDetectionService = conflictDetectionService;
-        IsMapInfoLayer = true;
         Style = CreateStyle();
     }
 
-    private void OnMapOnInfo(object? sender, MapInfoEventArgs e) => ToggleSelected(e.MapInfo?.Feature);
+    private void OnMapOnInfo(object? sender, MapInfoEventArgs e) => ToggleSelected(e.GetMapInfo.Invoke(e.Map.Layers.FindLayer(Name)).Feature);
 
     private void ToggleSelected(IFeature? feature)
     {
@@ -173,7 +171,7 @@ public class UpdatingPositionLayer : UpdatingLayer
             ConflictLevel.Alarm => _alarmLabelColor,
             _ => throw new ArgumentOutOfRangeException(nameof(conflictLevel), conflictLevel, null)
         };
-        OnDataChanged(new DataChangedEventArgs());
+        OnDataChanged(new DataChangedEventArgs(Name));
     }
 
     private static bool IsFeatureInactive(PointFeature existingFeature, DateTime utcNow)
@@ -216,7 +214,7 @@ public class UpdatingPositionLayer : UpdatingLayer
         {
             BackColor = _normalLabelColor,
             VerticalAlignment = LabelStyle.VerticalAlignmentEnum.Center,
-            Offset = new RelativeOffset(0, .9),
+            RelativeOffset = new RelativeOffset(0, .9),
             Opacity = 0.3f, // doesn't seem to work
             Font = new Font { Size = 9, FontFamily = "Arial" },
         };

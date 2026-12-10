@@ -6,6 +6,7 @@ using Mapsui.Nts;
 using Mapsui.Nts.Extensions;
 using NetTopologySuite.Index.Strtree;
 using SmasKunovice.Avalonia.Extensions;
+using SmasKunovice.Avalonia.Models.Config;
 using SmasKunovice.Avalonia.Models.ConflictResolution;
 
 namespace SmasKunovice.Avalonia.Models.Mapsui;

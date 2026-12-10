@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 
-namespace SmasKunovice.Avalonia.Models;
+namespace SmasKunovice.Avalonia.Models.Config;
 
 public static class AssetProvider
 {

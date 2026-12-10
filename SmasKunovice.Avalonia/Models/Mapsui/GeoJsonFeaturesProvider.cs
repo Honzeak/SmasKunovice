@@ -18,7 +18,7 @@ public class GeoJsonFeaturesProvider
             throw new FileNotFoundException("GeoJson file not found", geoJsonPath);
 
         var extent = GetExtentFromJson(geoJsonPath);
-        var fetchInfo = new FetchInfo(new MSection(new MRect(extent[0], extent[1], extent[2], extent[3]), 1));
+        var fetchInfo = new FetchInfo(new MSection(new MRect(extent[0], extent[1], extent[2], extent[3]), 100));
         var geoJsonProvider = new GeoJsonProvider(geoJsonPath);
         Features = geoJsonProvider.GetFeaturesAsync(fetchInfo).GetAwaiter().GetResult().ToList();
     }

@@ -20,7 +20,7 @@ public class GeoJsonLayerStyleProviderTests : TestBase
         Assert.That(layerProperty, Is.Not.Null);
         using (Assert.EnterMultipleScope())
         {
-            var actual = ((ThemeStyle)layerProperty.Style).GetStyle(mockFeature.Object) as VectorStyle;
+            var actual = ((ThemeStyle)layerProperty.Style).GetStyle(mockFeature.Object, new Viewport()) as VectorStyle;
             Assert.That(actual, Is.Not.Null.And.TypeOf<VectorStyle>());
             Assert.That(actual.Fill?.Color, Is.EqualTo(Color.Yellow));
             Assert.That(layerProperty.Opacity, Is.EqualTo(0.4f));

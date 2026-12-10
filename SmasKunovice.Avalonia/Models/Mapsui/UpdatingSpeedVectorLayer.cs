@@ -26,17 +26,19 @@ public class UpdatingSpeedVectorLayer : UpdatingLayer
 
     private int _speedVectorMinutes;
     private readonly Dictionary<string, (GeometryFeature vector, PointFeature coord)> _features = new();
-    private readonly VectorStyle _solidVectorStyle = new() 
-    { 
-        Line = new Pen
-        {
-            Color = Color.FromString("#c3fc05"),
-            Width = 2
-        }
-    };
 
     public UpdatingSpeedVectorLayer(IProvider provider, IErrorDialogService errorDialogService, UpdatingPositionLayer? positionLayer = null, int speedVectorMinutes = 5) : base(provider, errorDialogService)
     {
+        Name = "SpeedVectorLayer";
+        Style = new VectorStyle
+        {
+            Line = new Pen
+            {
+                Color = Color.FromString("#c3fc05"),
+                Width = 2
+            }
+        };
+
         _speedVectorMinutes = speedVectorMinutes;
         if (positionLayer is not null)
             positionLayer.FeatureRemoved += async (sender, s) => await RemoveFeature(s);
@@ -74,7 +76,7 @@ public class UpdatingSpeedVectorLayer : UpdatingLayer
     {
         _features.Clear();
     }
-    
+
     private void UpdateFeature(PointFeature pointFeature, HashSet<string>? featuresToRemove = null)
     {
         var coordAx = pointFeature.Point.X;
@@ -92,57 +94,57 @@ public class UpdatingSpeedVectorLayer : UpdatingLayer
 
         _features[featureId] = (CreateSpeedVectorFeature(coordAx, coordAy, heading.Value, speed.Value), pointFeature);
     }
-    
+
     private GeometryFeature CreateSpeedVectorFeature(double coordAx, double coordAy, int headingDegrees, float speedMps)
     {
         var (coordBx, coordBy) = CalculateVectorCoords(coordAx, coordAy, headingDegrees, speedMps);
         var geometryFactory = new GeometryFactory();
-        
+
         // Create a MultiLineString with segments representing each minute interval
         var lineStrings = CreateDashedLineSegments(coordAx, coordAy, coordBx, coordBy, geometryFactory);
         var multiLineString = geometryFactory.CreateMultiLineString(lineStrings);
-        
+
         var feature = new GeometryFeature(multiLineString);
-        feature.Styles.Add(_solidVectorStyle);
+        // feature.Styles.Add(_solidVectorStyle); TODO is this needed?
         return feature;
     }
 
     private LineString[] CreateDashedLineSegments(double startX, double startY, double endX, double endY, GeometryFactory geometryFactory)
     {
         var totalDistance = Math.Sqrt(Math.Pow(endX - startX, 2) + Math.Pow(endY - startY, 2));
-        
+
         // Calculate segment and gap lengths
         // Each interval gets a segment and a gap, except the last one which is just a segment
         var segmentLength = totalDistance / _speedVectorMinutes;
         var gapRatio = 0.15; // 15% gap, 85% segment
         var actualSegmentLength = segmentLength * (1 - gapRatio);
-        
+
         // Direction vector
         var dirX = (endX - startX) / totalDistance;
         var dirY = (endY - startY) / totalDistance;
-        
+
         var lineStrings = new List<LineString>();
         var currentDistance = 0.0;
-        
+
         for (int i = 0; i < _speedVectorMinutes; i++)
         {
             // Start of this segment
             var segmentStartX = startX + dirX * currentDistance;
             var segmentStartY = startY + dirY * currentDistance;
-            
+
             // End of this segment
             var segmentEndX = startX + dirX * (currentDistance + actualSegmentLength);
             var segmentEndY = startY + dirY * (currentDistance + actualSegmentLength);
-            
+
             var cordA = new Coordinate(segmentStartX, segmentStartY);
             var cordB = new Coordinate(segmentEndX, segmentEndY);
             var lineString = geometryFactory.CreateLineString([cordA, cordB]);
             lineStrings.Add(lineString);
-            
+
             // Move to next segment (segment + gap)
             currentDistance += segmentLength;
         }
-        
+
         return lineStrings.ToArray();
     }
 

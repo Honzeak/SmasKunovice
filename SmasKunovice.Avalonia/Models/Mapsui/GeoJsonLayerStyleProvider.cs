@@ -174,7 +174,7 @@ public class GeoJsonLayerStyleProvider
             BackColor = null,
             ForeColor = Color.Azure,
             VerticalAlignment = LabelStyle.VerticalAlignmentEnum.Center,
-            Offset = new RelativeOffset(0, 1.9),
+            RelativeOffset = new RelativeOffset(0, 1.9),
             Font = new Font
             {
                 Size = 9,

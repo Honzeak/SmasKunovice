@@ -12,14 +12,13 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using DynamicData;
 using Mapsui;
 using Mapsui.Layers;
-using Mapsui.Limiting;
 using Mapsui.Styles;
 using Mapsui.Tiling.Layers;
 using SmasKunovice.Avalonia.Extensions;
 using SmasKunovice.Avalonia.Models;
+using SmasKunovice.Avalonia.Models.Config;
 using SmasKunovice.Avalonia.Models.ConflictResolution;
 using SmasKunovice.Avalonia.Models.Dronetag;
 using SmasKunovice.Avalonia.Models.FakeClient;
@@ -56,7 +55,6 @@ public partial class MainViewViewModel : ViewModelBase, IDisposable
     private List<ILayer> _procedureLayers = [];
     private readonly GeoJsonLayerStyleProvider _layerStyleProvider;
     private readonly AircraftDatabase _aircraftDatabase;
-    private readonly SvgStyleProvider _svgStyleProvider;
     private UpdatingPositionLayer? _positionLayer;
     private readonly List<ILayer> _managedLayers = [];
     private IFeature? _selectedFeature;
@@ -68,7 +66,6 @@ public partial class MainViewViewModel : ViewModelBase, IDisposable
     {
         _layerStyleProvider = new GeoJsonLayerStyleProvider(AssetProvider.GetFullAssetPath(Path.Combine("GeoJsonElements", "AirportElements")));
         _aircraftDatabase = new AircraftDatabase(Directory.EnumerateFiles(AssetProvider.GetFullAssetPath("Database"), "*.csv", SearchOption.TopDirectoryOnly).Single());
-        _svgStyleProvider = new SvgStyleProvider(AssetProvider.GetFullAssetPath("Svg"));
         ProcedureList.CollectionChanged += OnProcedureListChanged;
         InitializeStreamingStatus(dronetagClient);
         Host = dronetagClient.Host;
@@ -123,7 +120,7 @@ public partial class MainViewViewModel : ViewModelBase, IDisposable
             }
 
             _procedureLayers = map.Layers.Where(layer => layer.Name.StartsWith(MapLayerFactory.ProcedureLayerPrefix)).ToList();
-            _positionLayer = layerFactory.CreatePlanesPointLayer(_aircraftDatabase, _svgStyleProvider, map);
+            _positionLayer = layerFactory.CreatePlanesPointLayer(_aircraftDatabase, map);
             SetFeatureSelectedEvent();
             SetConflictChangedEvents();
             AddLayers(map, layerFactory.CreateTrajectoryLayer(_positionLayer), layerFactory.CreateSpeedVectorLayer(_positionLayer), _positionLayer);
@@ -339,9 +336,9 @@ public partial class MainViewViewModel : ViewModelBase, IDisposable
             foreach (var notification in toRemove)
             {
                 notification.PropertyChanged -= OnConflictNotificationPropertyChanged;
+                ConflictNotifications.Remove(notification);
             }
 
-            ConflictNotifications.RemoveMany(toRemove);
             UpdateLabelConflictLevel(removeId);
         });
     }

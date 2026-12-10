@@ -36,7 +36,7 @@ namespace SmasKunovice.Avalonia.Tests.Mapsui
             using var provider = new DynamicScoutDataProvider(_mockClient.Object);
 
             // Act
-            var features = await provider.GetFeaturesAsync(new FetchInfo(new MSection(new MPoint(1, 2).MRect, 1)));
+            var features = await provider.GetFeaturesAsync(new FetchInfo(new MSection(new MRect(1, 2), 1)));
             features = features.ToList();
 
             // Assert
@@ -64,7 +64,7 @@ namespace SmasKunovice.Avalonia.Tests.Mapsui
             _mockClient.Raise(c => c.MessageReceived += null, _mockClient.Object, eventArgs);
 
             // Act
-            var features = await provider.GetFeaturesAsync(new FetchInfo(new MSection(new MPoint(1, 2).MRect, 1)));
+            var features = await provider.GetFeaturesAsync(new FetchInfo(new MSection(new MRect(1, 2), 1)));
             var featuresList = features.ToList();
 
             // Assert
@@ -107,7 +107,7 @@ namespace SmasKunovice.Avalonia.Tests.Mapsui
             // Arrange
             using var provider = new DynamicScoutDataProvider(_mockClient.Object);
             var eventWasRaised = false;
-            DataChangedEventArgs capturedArgs = null;
+            EventArgs? capturedArgs = null;
 
             provider.DataChanged += (sender, args) =>
             {
@@ -184,7 +184,7 @@ namespace SmasKunovice.Avalonia.Tests.Mapsui
 
             // Act - First check
             var firstFeatures =
-                (await provider.GetFeaturesAsync(new FetchInfo(new MSection(new MPoint(1, 2).MRect, 1)))).ToList();
+                (await provider.GetFeaturesAsync(new FetchInfo(new MSection(new MRect(1, 2), 1)))).ToList();
 
             // Now simulate a second message
             var secondMessages = new List<ScoutData>
@@ -202,7 +202,7 @@ namespace SmasKunovice.Avalonia.Tests.Mapsui
 
             // Act - Second check
             var secondFeatures =
-                (await provider.GetFeaturesAsync(new FetchInfo(new MSection(new MPoint(1, 2).MRect, 1)))).ToList();
+                (await provider.GetFeaturesAsync(new FetchInfo(new MSection(new MRect(1, 2), 1)))).ToList();
 
             // Assert
             Assert.That(firstFeatures, Has.Count.EqualTo(1));

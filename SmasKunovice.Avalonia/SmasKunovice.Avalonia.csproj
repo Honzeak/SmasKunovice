@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <TargetFramework>net10.0</TargetFramework>
@@ -15,6 +15,7 @@
         <Content Include="Assets\Database\**" CopyToOutputDirectory="PreserveNewest"/>
         <Content Include="Assets\Svg\**" CopyToOutputDirectory="PreserveNewest"/>
         <Content Include="Assets\GeoJsonElements\**" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="Cert\**" CopyToOutputDirectory="PreserveNewest"/>
         <AvaloniaResource Include="Assets\avalonia-logo.ico"/>
         <AvaloniaXaml Remove="App.axaml"/>
         <AvaloniaResource Include="App.axaml"/>

@@ -25,6 +25,7 @@ public class ScoutDataMqttClientAdapter : IDronetagClient
     private readonly Channel<byte[]> _loggingChannel = Channel.CreateUnbounded<byte[]>();
     private readonly Task? _loggingTask;
     private readonly ClientAdapterOptions _adapterOptions;
+    private readonly SelfSignedCertificateValidator? _certificateValidator;
     private bool _disposed;
 
     public string Host => _adapterOptions.Host;
@@ -57,6 +58,20 @@ public class ScoutDataMqttClientAdapter : IDronetagClient
                     .WithAllowUntrustedCertificates()
                     .WithCertificateValidationHandler(_ => true)
                     .WithSslProtocols(SslProtocols.None));
+            
+            // // TLS auth not needed for client for now
+            // _certificateValidator = SelfSignedCertificateValidator.FindForHost(_adapterOptions.Host);
+            // connectionBuilder.WithTlsOptions(builder =>
+            // {
+            //     builder.UseTls()
+            //         .WithSslProtocols(SslProtocols.None);
+            //
+            //     if (_certificateValidator is not null)
+            //     {
+            //         LogExtensions.LogInfo("Using certificate '{0}' for host '{1}' TLS authentication.", this, _certificateValidator.ExpectedThumbprint, _adapterOptions.Host);
+            //         builder.WithCertificateValidationHandler(_certificateValidator.Validate);
+            //     }
+            // });
         }
 
 
@@ -275,6 +290,7 @@ public class ScoutDataMqttClientAdapter : IDronetagClient
         _loggingChannel.Writer.Complete();
         _loggingTask?.GetAwaiter().GetResult();
         _client.Dispose();
+        _certificateValidator?.Dispose();
         _disposed = true;
         GC.SuppressFinalize(this);
     }

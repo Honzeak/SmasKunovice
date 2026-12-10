@@ -18,13 +18,10 @@ SolidCompression=yes
 PrivilegesRequired=admin
 
 [Files]
-; Copy Desktop Client App files
-Source: "publish\app\*"; DestDir: "{app}\ClientApp"; Flags: ignoreversion recursesubdirs createallsubdirs; AfterInstall: CreateClientConfig
-
+Source: "publish\app\*"; DestDir: "{app}\ClientApp"; Flags: ignoreversion recursesubdirs createallsubdirs; AfterInstall: ReplaceClientPlaceholders
 
 #if DeployBroker == "true"
-; Copy Broker Service binaries (appsettings.json will be dynamically created by code below)
-Source: "publish\broker\*"; DestDir: "{app}\MqttBroker"; Flags: ignoreversion recursesubdirs createallsubdirs; AfterInstall: CreateBrokerConfig
+Source: "publish\broker\*"; DestDir: "{app}\MqttBroker"; Flags: ignoreversion recursesubdirs createallsubdirs; AfterInstall: ReplaceBrokerPlaceholders
 #endif
 
 [Icons]
@@ -32,14 +29,10 @@ Name: "{autodesktop}\SMAS Kunovice"; Filename: "{app}\ClientApp\SmasKunovice.Ava
 
 [Run]
 #if DeployBroker == "true"
-; 1. Register the MQTT broker executable as a Windows Service
 Filename: "sc.exe"; Parameters: "create LocalMqttBrokerService binPath= ""{app}\MqttBroker\SmasKunovice.BrokerService.exe"" start= auto"; Flags: runhidden
-
-; 2. Add description and start the service
 Filename: "sc.exe"; Parameters: "description LocalMqttBrokerService ""Embedded local MQTT broker service for application telemetry."""; Flags: runhidden
 Filename: "net.exe"; Parameters: "start LocalMqttBrokerService"; Flags: runhidden
-
-; 3. Open Windows Firewall Port 1883
+Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Local MQTT Broker TLS (Port 8883)"" dir=in action=allow protocol=TCP localport=8883"; Flags: runhidden
 Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Local MQTT Broker (Port 1883)"" dir=in action=allow protocol=TCP localport=1883 remoteip=LocalSubnet"; Flags: runhidden
 #endif
 
@@ -47,7 +40,8 @@ Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Local M
 #if DeployBroker == "true"
 Filename: "net.exe"; Parameters: "stop LocalMqttBrokerService"; Flags: runhidden; RunOnceId: "StopBrokerService"
 Filename: "sc.exe"; Parameters: "delete LocalMqttBrokerService"; Flags: runhidden; RunOnceId: "DeleteBrokerService"
-Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Local MQTT Broker (Port 1883)"""; Flags: runhidden; RunOnceId: "RemoveFirewallRule"
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Local MQTT Broker (Port 1883)"""; Flags: runhidden; RunOnceId: "RemoveFirewallRule8881"
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Local MQTT Broker TLS (Port 8883)"""; Flags: runhidden; RunOnceId: "RemoveFirewallRule8883"
 #endif
 
 [UninstallDelete]
@@ -57,53 +51,48 @@ Type: filesandordirs; Name: "{app}"
 var
   CredentialsPage: TInputQueryWizardPage;
 
+function EscapeJsonString(const Value: string): string;
+begin
+  Result := Value;
+  Result := StringChangeEx(Result, '\', '\\', True);
+  Result := StringChangeEx(Result, '"', '\"', True);
+end;
+
+procedure ReplaceCredentialsInFile(const TargetFile: string);
+var
+  Content: string;
+begin
+  if not FileExists(TargetFile) then
+    Exit;
+
+  if LoadStringFromFile(TargetFile, Content) then
+  begin
+    StringChangeEx(Content, '__MQTT_USER__', EscapeJsonString(Trim(CredentialsPage.Values[0])), True);
+    StringChangeEx(Content, '__MQTT_PASS__', EscapeJsonString(CredentialsPage.Values[1]), True);
+    SaveStringToFile(TargetFile, Content, False);
+  end;
+end;
+
 procedure InitializeWizard();
 begin
-  // Create a custom wizard page asking for MQTT Credentials right after directory selection
   CredentialsPage := CreateInputQueryPage(wpSelectDir,
     'MQTT Broker Authentication', 'Configure security credentials',
-    'Please enter the username and password that your vendor devices and desktop app will use to communicate with the local MQTT broker.');
+    'Enter the username and password for the MQTT broker.');
 
   CredentialsPage.Add('Username:', False);
   CredentialsPage.Add('Password:', True);
-  CredentialsPage.Values[0] := 'vendor_client';
+  CredentialsPage.Values[0] := '';
   CredentialsPage.Values[1] := '';
 end;
 
-procedure CreateBrokerConfig;
-var
-  ConfigFile: string;
-  ConfigContent: string;
+procedure ReplaceBrokerPlaceholders;
 begin
-    ConfigFile := ExpandConstant('{app}\MqttBroker\appsettings.json');
-    ConfigContent := '{' + #13#10 +
-                     '  "Logging": {' + #13#10 +
-                     '    "LogLevel": {' + #13#10 +
-                     '      "Default": "Information",' + #13#10 +
-                     '      "Microsoft.Hosting.Lifetime": "Information"' + #13#10 +
-                     '    }' + #13#10 +
-                     '  },' + #13#10 +
-                     '  "MqttBroker": {' + #13#10 +
-                     '    "Username": "' + CredentialsPage.Values[0] + '",' + #13#10 +
-                     '    "Password": "' + CredentialsPage.Values[1] + '"' + #13#10 +
-                     '  }' + #13#10 +
-                     '}';
-
-    SaveStringToFile(ConfigFile, ConfigContent, False);
+  if CompareText(CurrentFileName, ExpandConstant('{app}\MqttBroker\appsettings.json')) = 0 then
+    ReplaceCredentialsInFile(CurrentFileName);
 end;
 
-procedure CreateClientConfig;
-var
-  ConfigFile: string;
-  ConfigContent: string;
+procedure ReplaceClientPlaceholders;
 begin
-  ConfigFile := ExpandConstant('{app}\ClientApp\appsettings.User.json');
-  ConfigContent := '{' + #13#10 +
-                   '  "ClientAdapterOptions": {' + #13#10 +
-                   '    "Username": "' + CredentialsPage.Values[0] + '",' + #13#10 +
-                   '    "Password": "' + CredentialsPage.Values[1] + '"' + #13#10 +
-                   '  }' + #13#10 +
-                   '}';
-
-  SaveStringToFile(ConfigFile, ConfigContent, False);
+  if CompareText(CurrentFileName, ExpandConstant('{app}\ClientApp\appsettings.User.json')) = 0 then
+    ReplaceCredentialsInFile(CurrentFileName);
 end;

@@ -1,3 +1,5 @@
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using MQTTnet.Protocol;
 using MQTTnet.Server;
@@ -8,22 +10,55 @@ public class MqttBrokerService : BackgroundService
 {
     private readonly MqttServer _mqttServer;
     private readonly ILogger<MqttBrokerService> _logger;
-    private readonly IConfiguration _configuration;
+    private readonly MqttBrokerOptions _brokerOptions;
+    private readonly X509Certificate2? _serverCertificate;
 
     public MqttBrokerService(ILogger<MqttBrokerService> logger, IConfiguration configuration)
     {
         _logger = logger;
-        _configuration = configuration;
+        _brokerOptions = configuration.GetSection("MqttBroker").Get<MqttBrokerOptions>() ?? new MqttBrokerOptions();
+        _serverCertificate = BrokerCertificateProvider.FindServerCertificate(_brokerOptions, _logger);
+
+        if (_brokerOptions.UseTls is true && _serverCertificate is null)
+        {
+            throw new InvalidOperationException(
+                $"TLS is required for the MQTT broker, but no valid server certificate with a private key was found in " +
+                $"{_brokerOptions.CertificateStoreLocation}/{_brokerOptions.CertificateStoreName} " +
+                $"(subject: '{_brokerOptions.CertificateSubject}', thumbprint: '{_brokerOptions.CertificateThumbprint}').");
+        }
 
         var mqttFactory = new MqttServerFactory();
+        var serverOptionsBuilder = mqttFactory.CreateServerOptionsBuilder()
+            .WithConnectionBacklog(100);
 
-        // 1. Configure Server Options (TCP Port 1883)
-        var mqttServerOptions = mqttFactory.CreateServerOptionsBuilder()
-            .WithDefaultEndpoint()
-            .WithDefaultEndpointPort(1883) // Standard MQTT port
-            .WithConnectionBacklog(100)
-            .Build();
+        if (_brokerOptions.UseTls is true)
+        {
+            serverOptionsBuilder
+                .WithEncryptedEndpoint()
+                .WithEncryptedEndpointPort(_brokerOptions.TlsPort)
+                .WithEncryptionCertificate(_serverCertificate!)
+                .WithEncryptionSslProtocol(SslProtocols.None)
+                .WithTlsEndpointReuseAddress();
 
+            if (_brokerOptions.AllowPlaintextWithTls)
+            {
+                serverOptionsBuilder
+                    .WithDefaultEndpoint()
+                    .WithDefaultEndpointPort(_brokerOptions.PlaintextPort);
+            }
+            else
+            {
+                serverOptionsBuilder.WithoutDefaultEndpoint();
+            }
+        }
+        else
+        {
+            serverOptionsBuilder
+                .WithDefaultEndpoint()
+                .WithDefaultEndpointPort(_brokerOptions.PlaintextPort);
+        }
+
+        var mqttServerOptions = serverOptionsBuilder.Build();
         _mqttServer = mqttFactory.CreateMqttServer(mqttServerOptions);
 
         // 2. Register Event Handlers
@@ -35,7 +70,28 @@ public class MqttBrokerService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("Starting embedded MQTT Broker on port 1883...");
+        if (_brokerOptions.UseTls is true && _serverCertificate is not null)
+        {
+            _logger.LogInformation(
+                "Starting embedded MQTT Broker with TLS on port {TlsPort} using certificate '{Subject}' (Thumbprint: {Thumbprint})...",
+                _brokerOptions.TlsPort,
+                _serverCertificate.Subject,
+                _serverCertificate.Thumbprint);
+
+            if (_brokerOptions.AllowPlaintextWithTls)
+            {
+                _logger.LogWarning(
+                    "Plaintext MQTT endpoint is also enabled on port {PlaintextPort}.",
+                    _brokerOptions.PlaintextPort);
+            }
+        }
+        else
+        {
+            _logger.LogInformation(
+                "Starting embedded MQTT Broker on port {PlaintextPort} (TLS disabled)...",
+                _brokerOptions.PlaintextPort);
+        }
+
         await _mqttServer.StartAsync();
 
         try
@@ -58,13 +114,7 @@ public class MqttBrokerService : BackgroundService
     // Client Authentication Validation
     private Task OnValidatingConnectionAsync(ValidatingConnectionEventArgs e)
     {
-        // Example authentication check
-        var username = _configuration["MqttBroker:Username"];
-        var password = _configuration["MqttBroker:Password"];
-        var isValidUser = e.UserName == username && e.Password == password;
-        _logger.LogInformation("broker username: {0} broker password: {1}", username, password);
-        _logger.LogInformation("client username: {0} client password: {1}", e.UserName, e.Password);
-
+        var isValidUser = e.UserName == _brokerOptions.Username && e.Password == _brokerOptions.Password;
         if (!isValidUser)
         {
             e.ReasonCode = MqttConnectReasonCode.BadUserNameOrPassword;
@@ -97,8 +147,15 @@ public class MqttBrokerService : BackgroundService
     private Task OnInterceptingPublishAsync(InterceptingPublishEventArgs e)
     {
         string payload = Encoding.UTF8.GetString(e.ApplicationMessage.Payload);
-        _logger.LogInformation("Topic: {Topic} | Payload: {Payload}", e.ApplicationMessage.Topic, payload);
+        _logger.LogDebug("Topic: {Topic} | Payload: {Payload}", e.ApplicationMessage.Topic, payload[..10]);
 
         return Task.CompletedTask;
+    }
+
+    public override void Dispose()
+    {
+        _mqttServer.Dispose();
+        _serverCertificate?.Dispose();
+        base.Dispose();
     }
 }

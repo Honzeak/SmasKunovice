@@ -29,7 +29,8 @@ Name: "{autodesktop}\SMAS Kunovice"; Filename: "{app}\ClientApp\SmasKunovice.Ava
 
 [Run]
 #if DeployBroker == "true"
-Filename: "sc.exe"; Parameters: "create LocalMqttBrokerService binPath= ""{app}\MqttBroker\SmasKunovice.BrokerService.exe"" start= auto"; Flags: runhidden
+Filename: "sc.exe"; Parameters: "create LocalMqttBrokerService binPath= ""{app}\MqttBroker\SmasKunovice.BrokerService.exe"" start= auto"; Flags: runhidden; Check: not BrokerServiceExists
+Filename: "sc.exe"; Parameters: "config LocalMqttBrokerService binPath= ""{app}\MqttBroker\SmasKunovice.BrokerService.exe"" start= auto"; Flags: runhidden; Check: BrokerServiceExists
 Filename: "sc.exe"; Parameters: "description LocalMqttBrokerService ""Embedded local MQTT broker service for application telemetry."""; Flags: runhidden
 Filename: "net.exe"; Parameters: "start LocalMqttBrokerService"; Flags: runhidden
 Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Local MQTT Broker TLS (Port 8883)"" dir=in action=allow protocol=TCP localport=8883"; Flags: runhidden
@@ -51,24 +52,53 @@ Type: filesandordirs; Name: "{app}"
 var
   CredentialsPage: TInputQueryWizardPage;
 
+function BrokerServiceExists: Boolean;
+begin
+  Result := RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\LocalMqttBrokerService');
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): string;
+var
+  ResultCode: Integer;
+begin
+  Result := '';
+#if DeployBroker == "true"
+  if BrokerServiceExists then
+    if not Exec(
+      ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -NonInteractive -Command "$ErrorActionPreference=''Stop''; $service=Get-Service -Name ''LocalMqttBrokerService''; if ($service.Status -ne ''Stopped'') { Stop-Service -Name ''LocalMqttBrokerService'' -Force; $service.WaitForStatus(''Stopped'', [TimeSpan]::FromSeconds(30)) }"',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+      Result := 'Could not stop LocalMqttBrokerService. Stop it manually and retry installation.';
+#endif
+end;
+
 function EscapeJsonString(const Value: string): string;
 begin
   Result := Value;
-  Result := StringChangeEx(Result, '\', '\\', True);
-  Result := StringChangeEx(Result, '"', '\"', True);
+  StringChangeEx(Result, '\', '\\', True);
+  StringChangeEx(Result, '"', '\"', True);
+  StringChangeEx(Result, #13#10, '\r\n', True);
+  StringChangeEx(Result, #13, '\r', True);
+  StringChangeEx(Result, #10, '\n', True);
+  StringChangeEx(Result, #9, '\t', True);
+  StringChangeEx(Result, #8, '\b', True);
+  StringChangeEx(Result, #12, '\f', True);
 end;
 
 procedure ReplaceCredentialsInFile(const TargetFile: string);
 var
-  Content: string;
+  Content: AnsiString;
+  UnicodeContent: string;
 begin
   if not FileExists(TargetFile) then
     Exit;
 
   if LoadStringFromFile(TargetFile, Content) then
   begin
-    StringChangeEx(Content, '__MQTT_USER__', EscapeJsonString(Trim(CredentialsPage.Values[0])), True);
-    StringChangeEx(Content, '__MQTT_PASS__', EscapeJsonString(CredentialsPage.Values[1]), True);
+    UnicodeContent := Utf8Decode(Content);
+    StringChangeEx(UnicodeContent, '__MQTT_USER__', EscapeJsonString(Trim(CredentialsPage.Values[0])), True);
+    StringChangeEx(UnicodeContent, '__MQTT_PASS__', EscapeJsonString(CredentialsPage.Values[1]), True);
+    Content := Utf8Encode(UnicodeContent);
     SaveStringToFile(TargetFile, Content, False);
   end;
 end;

@@ -4,7 +4,7 @@
     with a dynamic endpoint.
 .EXAMPLE
     .\Publish-App.ps1 1.2.3
-    .\Publish-App.ps1 1.2.3 --remote
+    .\Publish-App.ps1 1.2.3 -Remote
 #>
 [CmdletBinding()]
 param(
@@ -25,7 +25,8 @@ Push-Location $repositoryRoot
 
 try {
     if ($Remote) {
-        Write-Host "[INFO] --remote flag detected. Using remote endpoint." -ForegroundColor Cyan
+        Write-Host "[INFO] -Remote flag detected. Using remote endpoint." -ForegroundColor Cyan
+        $InstallerSuffix = "remote"
         $TargetEndpoint = $env:SMAS_REMOTE_ENDPOINT
         $TargetPort = 8883
         if (-not $TargetEndpoint) {
@@ -45,6 +46,7 @@ try {
         $DeployBroker = "false"
     } else {
         Write-Host "[INFO] Using localhost as app endpoint." -ForegroundColor Green
+        $InstallerSuffix = "local"
         $TargetEndpoint = "localhost"
         $TargetPort = 1883
         $DeployBroker = "true"
@@ -94,7 +96,7 @@ try {
         throw "Inno Setup Compiler (ISCC.exe) not found. Please verify Inno Setup 7 is installed."
     }
 
-    & $isccPath "setup.iss" "/DAppVersion=$Version" "/DDeployBroker=$DeployBroker"
+    & $isccPath "setup.iss" "/DAppVersion=$Version" "/DDeployBroker=$DeployBroker" "/DInstallerSuffix=$InstallerSuffix"
     if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed." }
 
     Write-Host "[SUCCESS] Installer compiled successfully!" -ForegroundColor Green

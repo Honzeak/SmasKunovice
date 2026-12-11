@@ -6,13 +6,17 @@
   #define DeployBroker "true"
 #endif
 
+#ifndef InstallerSuffix
+  #define InstallerSuffix "local"
+#endif
+
 [Setup]
 AppName=SMASKunovice
 AppVersion={#AppVersion}
 DefaultDirName={autopf}\SmasKunovice
 DefaultGroupName=SMASKunovice
 OutputDir=.\output
-OutputBaseFilename=SMASKunovice_v{#AppVersion}
+OutputBaseFilename=SMASKunovice_v{#AppVersion}_{#InstallerSuffix}
 Compression=lzma
 SolidCompression=yes
 PrivilegesRequired=admin

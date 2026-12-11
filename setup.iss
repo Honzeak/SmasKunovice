@@ -77,14 +77,14 @@ end;
 function EscapeJsonString(const Value: string): string;
 begin
   Result := Value;
-  Result := StringChangeEx(Result, '\', '\\', True);
-  Result := StringChangeEx(Result, '"', '\"', True);
-  Result := StringChangeEx(Result, #13#10, '\r\n', True);
-  Result := StringChangeEx(Result, #13, '\r', True);
-  Result := StringChangeEx(Result, #10, '\n', True);
-  Result := StringChangeEx(Result, #9, '\t', True);
-  Result := StringChangeEx(Result, #8, '\b', True);
-  Result := StringChangeEx(Result, #12, '\f', True);
+  StringChangeEx(Result, '\', '\\', True);
+  StringChangeEx(Result, '"', '\"', True);
+  StringChangeEx(Result, #13#10, '\r\n', True);
+  StringChangeEx(Result, #13, '\r', True);
+  StringChangeEx(Result, #10, '\n', True);
+  StringChangeEx(Result, #9, '\t', True);
+  StringChangeEx(Result, #8, '\b', True);
+  StringChangeEx(Result, #12, '\f', True);
 end;
 
 procedure ReplaceCredentialsInFile(const TargetFile: string);

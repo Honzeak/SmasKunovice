@@ -29,8 +29,8 @@ Name: "{autodesktop}\SMAS Kunovice"; Filename: "{app}\ClientApp\SmasKunovice.Ava
 
 [Run]
 #if DeployBroker == "true"
-Filename: "sc.exe"; Parameters: "create LocalMqttBrokerService binPath= ""{app}\MqttBroker\SmasKunovice.BrokerService.exe"" start= auto"; Flags: runhidden; Check: not ExistingBrokerService
-Filename: "sc.exe"; Parameters: "config LocalMqttBrokerService binPath= ""{app}\MqttBroker\SmasKunovice.BrokerService.exe"" start= auto"; Flags: runhidden; Check: ExistingBrokerService
+Filename: "sc.exe"; Parameters: "create LocalMqttBrokerService binPath= ""{app}\MqttBroker\SmasKunovice.BrokerService.exe"" start= auto"; Flags: runhidden; Check: not BrokerServiceExists
+Filename: "sc.exe"; Parameters: "config LocalMqttBrokerService binPath= ""{app}\MqttBroker\SmasKunovice.BrokerService.exe"" start= auto"; Flags: runhidden; Check: BrokerServiceExists
 Filename: "sc.exe"; Parameters: "description LocalMqttBrokerService ""Embedded local MQTT broker service for application telemetry."""; Flags: runhidden
 Filename: "net.exe"; Parameters: "start LocalMqttBrokerService"; Flags: runhidden
 Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Local MQTT Broker TLS (Port 8883)"" dir=in action=allow protocol=TCP localport=8883"; Flags: runhidden
@@ -51,12 +51,10 @@ Type: filesandordirs; Name: "{app}"
 [Code]
 var
   CredentialsPage: TInputQueryWizardPage;
-  ExistingBrokerService: Boolean;
 
-function InitializeSetup(): Boolean;
+function BrokerServiceExists: Boolean;
 begin
-  ExistingBrokerService := RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\LocalMqttBrokerService');
-  Result := True;
+  Result := RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\LocalMqttBrokerService');
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): string;
@@ -65,7 +63,7 @@ var
 begin
   Result := '';
 #if DeployBroker == "true"
-  if ExistingBrokerService then
+  if BrokerServiceExists then
     if not Exec(
       ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
       '-NoProfile -NonInteractive -Command "$ErrorActionPreference=''Stop''; $service=Get-Service -Name ''LocalMqttBrokerService''; if ($service.Status -ne ''Stopped'') { Stop-Service -Name ''LocalMqttBrokerService'' -Force; $service.WaitForStatus(''Stopped'', [TimeSpan]::FromSeconds(30)) }"',

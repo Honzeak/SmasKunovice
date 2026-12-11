@@ -89,15 +89,18 @@ end;
 
 procedure ReplaceCredentialsInFile(const TargetFile: string);
 var
-  Content: string;
+  Content: AnsiString;
+  UnicodeContent: string;
 begin
   if not FileExists(TargetFile) then
     Exit;
 
   if LoadStringFromFile(TargetFile, Content) then
   begin
-    StringChangeEx(Content, '__MQTT_USER__', EscapeJsonString(Trim(CredentialsPage.Values[0])), True);
-    StringChangeEx(Content, '__MQTT_PASS__', EscapeJsonString(CredentialsPage.Values[1]), True);
+    UnicodeContent := Utf8Decode(Content);
+    StringChangeEx(UnicodeContent, '__MQTT_USER__', EscapeJsonString(Trim(CredentialsPage.Values[0])), True);
+    StringChangeEx(UnicodeContent, '__MQTT_PASS__', EscapeJsonString(CredentialsPage.Values[1]), True);
+    Content := Utf8Encode(UnicodeContent);
     SaveStringToFile(TargetFile, Content, False);
   end;
 end;

@@ -106,12 +106,16 @@ public partial class MainViewViewModel : ViewModelBase, IDisposable
             map.CRS = "EPSG:5514";
             // Dark grey
             map.BackColor = MapsuiColor.FromString("#033052");
-            // map.Navigator.OverridePanBounds = new MRect( TODO enable after successful on-site deployment
+            map.Navigator.CenterOnAndZoomTo(new MPoint(-539159.76,-1184489.24), 50);
+            
+            // // TODO enable after successful on-site deployment
+            // map.Navigator.OverridePanBounds = new MRect(
             //     minX: -614991,
             //     minY: -1227070,
             //     maxX: -509776,
             //     maxY: -1142803);
             // map.Navigator.Limiter = new ViewportLimiterKeepWithinExtent();
+            
             AddLayers(map, MapLayerFactory.CreateZtmDynamicLayers(ZtmDatasets.ZTM100, ZtmDatasets.ZTM25));
             AddLayers(map, layerFactory.CreateAirportElementsLayers(_layerStyleProvider, out var procedureLayerNames).ToArray());
             foreach (var procedure in CreateProceduresModelList(procedureLayerNames))

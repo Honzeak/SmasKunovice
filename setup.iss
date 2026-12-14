@@ -22,10 +22,10 @@ SolidCompression=yes
 PrivilegesRequired=admin
 
 [Files]
-Source: "publish\app\*"; DestDir: "{app}\ClientApp"; Flags: ignoreversion recursesubdirs createallsubdirs; AfterInstall: ReplaceClientPlaceholders
+Source: "publish\app\*"; DestDir: "{app}\ClientApp"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 #if DeployBroker == "true"
-Source: "publish\broker\*"; DestDir: "{app}\MqttBroker"; Flags: ignoreversion recursesubdirs createallsubdirs; AfterInstall: ReplaceBrokerPlaceholders
+Source: "publish\broker\*"; DestDir: "{app}\MqttBroker"; Flags: ignoreversion recursesubdirs createallsubdirs
 #endif
 
 [Icons]
@@ -36,16 +36,27 @@ Name: "{autodesktop}\SMAS Kunovice"; Filename: "{app}\ClientApp\SmasKunovice.Ava
 Filename: "sc.exe"; Parameters: "create LocalMqttBrokerService binPath= ""{app}\MqttBroker\SmasKunovice.BrokerService.exe"" start= auto"; Flags: runhidden; Check: not BrokerServiceExists
 Filename: "sc.exe"; Parameters: "config LocalMqttBrokerService binPath= ""{app}\MqttBroker\SmasKunovice.BrokerService.exe"" start= auto"; Flags: runhidden; Check: BrokerServiceExists
 Filename: "sc.exe"; Parameters: "description LocalMqttBrokerService ""Embedded local MQTT broker service for application telemetry."""; Flags: runhidden
-Filename: "net.exe"; Parameters: "start LocalMqttBrokerService"; Flags: runhidden
+#endif
+
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
+  Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ""$f='{app}\ClientApp\appsettings.User.json'; $s=[System.IO.File]::ReadAllText($f,[System.Text.Encoding]::UTF8).Replace('__MQTT_USER__','{code:GetMqttUser}').Replace('__MQTT_PASS__','{code:GetMqttPass}'); [System.IO.File]::WriteAllText($f,$s,[System.Text.UTF8Encoding]::new($false))"""; \
+  Flags: runhidden
+
+#if DeployBroker == "true"
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
+  Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ""$f='{app}\MqttBroker\appsettings.json'; $s=[System.IO.File]::ReadAllText($f,[System.Text.Encoding]::UTF8).Replace('__MQTT_USER__','{code:GetMqttUser}').Replace('__MQTT_PASS__','{code:GetMqttPass}'); [System.IO.File]::WriteAllText($f,$s,[System.Text.UTF8Encoding]::new($false))"""; \
+  Flags: runhidden
+
 Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Local MQTT Broker TLS (Port 8883)"" dir=in action=allow protocol=TCP localport=8883"; Flags: runhidden
 Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""Local MQTT Broker (Port 1883)"" dir=in action=allow protocol=TCP localport=1883 remoteip=LocalSubnet"; Flags: runhidden
+Filename: "net.exe"; Parameters: "start LocalMqttBrokerService"; Flags: runhidden
 #endif
 
 [UninstallRun]
 #if DeployBroker == "true"
 Filename: "net.exe"; Parameters: "stop LocalMqttBrokerService"; Flags: runhidden; RunOnceId: "StopBrokerService"
 Filename: "sc.exe"; Parameters: "delete LocalMqttBrokerService"; Flags: runhidden; RunOnceId: "DeleteBrokerService"
-Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Local MQTT Broker (Port 1883)"""; Flags: runhidden; RunOnceId: "RemoveFirewallRule8881"
+Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Local MQTT Broker (Port 1883)"""; Flags: runhidden; RunOnceId: "RemoveFirewallRule1883"
 Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Local MQTT Broker TLS (Port 8883)"""; Flags: runhidden; RunOnceId: "RemoveFirewallRule8883"
 #endif
 
@@ -76,35 +87,20 @@ begin
 #endif
 end;
 
-function EscapeJsonString(const Value: string): string;
+function EscapePsSingleQuoted(const Value: string): string;
 begin
   Result := Value;
-  StringChangeEx(Result, '\', '\\', True);
-  StringChangeEx(Result, '"', '\"', True);
-  StringChangeEx(Result, #13#10, '\r\n', True);
-  StringChangeEx(Result, #13, '\r', True);
-  StringChangeEx(Result, #10, '\n', True);
-  StringChangeEx(Result, #9, '\t', True);
-  StringChangeEx(Result, #8, '\b', True);
-  StringChangeEx(Result, #12, '\f', True);
+  StringChangeEx(Result, '''', '''''', True);
 end;
 
-procedure ReplaceCredentialsInFile(const TargetFile: string);
-var
-  Content: AnsiString;
-  UnicodeContent: string;
+function GetMqttUser(Param: string): string;
 begin
-  if not FileExists(TargetFile) then
-    Exit;
+  Result := EscapePsSingleQuoted(Trim(CredentialsPage.Values[0]));
+end;
 
-  if LoadStringFromFile(TargetFile, Content) then
-  begin
-    UnicodeContent := Utf8Decode(Content);
-    StringChangeEx(UnicodeContent, '__MQTT_USER__', EscapeJsonString(Trim(CredentialsPage.Values[0])), True);
-    StringChangeEx(UnicodeContent, '__MQTT_PASS__', EscapeJsonString(CredentialsPage.Values[1]), True);
-    Content := Utf8Encode(UnicodeContent);
-    SaveStringToFile(TargetFile, Content, False);
-  end;
+function GetMqttPass(Param: string): string;
+begin
+  Result := EscapePsSingleQuoted(CredentialsPage.Values[1]);
 end;
 
 procedure InitializeWizard();
@@ -117,16 +113,4 @@ begin
   CredentialsPage.Add('Password:', True);
   CredentialsPage.Values[0] := '';
   CredentialsPage.Values[1] := '';
-end;
-
-procedure ReplaceBrokerPlaceholders;
-begin
-  if CompareText(CurrentFileName, ExpandConstant('{app}\MqttBroker\appsettings.json')) = 0 then
-    ReplaceCredentialsInFile(CurrentFileName);
-end;
-
-procedure ReplaceClientPlaceholders;
-begin
-  if CompareText(CurrentFileName, ExpandConstant('{app}\ClientApp\appsettings.User.json')) = 0 then
-    ReplaceCredentialsInFile(CurrentFileName);
 end;
